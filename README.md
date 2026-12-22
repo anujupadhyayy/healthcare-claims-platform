@@ -1,10 +1,28 @@
 # Healthcare Claims Analytics Platform
 
-A local, zero-cost analytics pipeline over 100,000 synthetic Medicare patients: public S3 data → Parquet → DuckDB → a tested dbt star schema, focused on hospital use and 30-day readmissions.
-
-**Status:** Stage 1 (pipeline and star schema) is complete. Automation, dashboard, ML and the AI assistant are planned, not built.
+A tested data pipeline that turns 4.8 million synthetic Medicare visits into a star schema for studying hospital use and 30-day readmissions. It runs on a laptop at no cost.
 
 **Built by** Anuj Upadhyay, with the help of Claude, an AI coding assistant.
+
+**Status:** Stage 1 (pipeline and star schema) is complete. See the [roadmap](#roadmap) for what's planned.
+
+## The problem
+
+A patient who returns to hospital within 30 days may point to a gap in care, and each extra stay is costly. Hospitals and insurers track readmissions to find where follow-up needs to improve.
+
+Raw claims don't answer this directly. One hospital stay can appear as several overlapping claims, so counting claims gives the wrong number. This project builds clean, tested tables that count stays correctly.
+
+## Key results
+
+| Measure | Result |
+|---|---:|
+| Admissions with a full 30-day follow-up | 54,932 |
+| 30-day readmission rate | 9.8% |
+| Average length of stay | 5.75 days |
+| Highest rate by age band | 85+, 10.6% |
+| Lowest rate by age band | 65-74, 8.6% |
+
+**Read these with care:** the data is synthetic. The readmission rate also falls from 14.6% in 2008 to 4.3% in 2010 as claim volume thins out, which is most likely a data artefact and not a real improvement.
 
 ## Architecture
 
@@ -17,9 +35,19 @@ flowchart LR
     D --> E
 ```
 
-## Data
+## Star schema
 
-CMS 2008-2010 DE-SynPUF in OMOP format, from the [AWS Open Data registry](https://registry.opendata.aws/cmsdesynpuf-omop/). It contains no real patients.
+```mermaid
+erDiagram
+    dim_patient ||--o{ fct_visits : has
+    dim_patient ||--o{ fct_admissions : has
+    dim_patient ||--o{ fct_diagnoses : has
+    dim_patient ||--o{ fct_prescriptions : has
+    dim_provider |o--o{ fct_visits : provides
+    dim_date ||--o{ fct_visits : dates
+    dim_diagnosis ||--o{ fct_diagnoses : describes
+    fct_visits ||--o{ fct_diagnoses : records
+```
 
 | Table | One row per | Rows |
 |---|---|---:|
@@ -32,6 +60,32 @@ CMS 2008-2010 DE-SynPUF in OMOP format, from the [AWS Open Data registry](https:
 | `fct_prescriptions` | pharmacy fill | 4,767,031 |
 | `fct_admissions` | hospital episode | 55,178 |
 
+## Sample query: turning claims into hospital stays
+
+Comparing each claim only with the one before it fails when a long stay contains a short one. This query compares each start date with the latest end date so far, then counts each new stay.
+
+```sql
+with ordered as (
+    select
+        *,
+        max(end_date) over (
+            partition by patient_id order by start_date, end_date, visit_id
+            rows between unbounded preceding and 1 preceding
+        ) as latest_prior_end
+    from stg_visits
+    where visit_type = 'Inpatient'
+)
+select
+    *,
+    sum(case when latest_prior_end is null or start_date > latest_prior_end then 1 else 0 end) over (
+        partition by patient_id order by start_date, end_date, visit_id
+        rows between unbounded preceding and current row
+    ) as episode_number
+from ordered
+```
+
+The full model is in [int_hospital_episodes.sql](models/intermediate/int_hospital_episodes.sql).
+
 ## Data quality
 
 `dbt build` runs 33 data tests and 2 unit tests covering keys, relationships, allowed values, claim reconciliation and readmission rules.
@@ -39,10 +93,32 @@ CMS 2008-2010 DE-SynPUF in OMOP format, from the [AWS Open Data registry](https:
 - **Overlapping stays:** 56,990 inpatient claims are merged into 55,178 episodes, so transfers are not counted as readmissions.
 - **Mislabelled drugs:** about 656,000 records with no supply data share the pharmacy-fill label. They are excluded from `fct_prescriptions`.
 
+## Skills shown
+
+- **SQL:** CTEs, window functions, gaps and islands
+- **Data modelling:** star schema, facts and dimensions, table grain
+- **Data engineering:** Python ingestion, Parquet, DuckDB, layered dbt models
+- **Data quality:** automated data tests, unit tests, reconciliation
+
+## Roadmap
+
+These stages are planned and not built yet:
+
+- [ ] Dashboard with key measures
+- [ ] Automated tests with GitHub Actions
+- [ ] Scheduled runs with Airflow
+- [ ] One table rebuilt in PySpark
+- [ ] Part of the pipeline on AWS (S3, Athena)
+- [ ] Readmission prediction model
+- [ ] AI assistant that answers questions by writing SQL, scored on a test set
+
+## Data
+
+CMS 2008-2010 DE-SynPUF in OMOP format, from the [AWS Open Data registry](https://registry.opendata.aws/cmsdesynpuf-omop/). It contains no real patients.
+
 ## Limitations
 
 - **Synthetic data:** results demonstrate a method and are not medical findings.
-- **Falling activity:** the 30-day readmission rate drops from 14.6% (2008) to 4.3% (2010) as claim volume thins out. This is most likely a data artefact, so years should not be compared as a real trend.
 - **No payment amounts:** this extract has no cost fields, so the project measures hospital use, not spending.
 - **All-cause readmissions:** planned readmissions and deaths are not excluded, unlike official CMS measures.
 - **Diagnosis groups:** chronic condition groups are simplified, not clinically validated.
