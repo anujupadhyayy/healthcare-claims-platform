@@ -1,0 +1,14 @@
+.venv/
+data/
+*.duckdb
+*.duckdb.wal
+target/
+logs/
+dbt_packages/
+.user.yml
+__pycache__/
+.env
+.DS_Store
+
+# Personal study notes, kept local
+docs/interview-notes.md

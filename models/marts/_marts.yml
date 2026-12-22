@@ -1,0 +1,107 @@
+version: 2
+models:
+  - name: dim_patient
+    description: One row per synthetic beneficiary.
+    columns:
+      - name: patient_id
+        data_tests: [unique, not_null]
+      - name: gender
+        data_tests:
+          - accepted_values: {arguments: {values: [Male, Female]}}
+  - name: dim_provider
+    columns:
+      - name: provider_id
+        data_tests: [unique, not_null]
+  - name: dim_date
+    columns:
+      - name: date_day
+        data_tests: [unique, not_null]
+  - name: dim_diagnosis
+    description: One row per ICD-9 code, with its chapter and a simplified chronic condition group.
+    columns:
+      - name: icd9_code
+        data_tests: [unique, not_null]
+  - name: fct_visits
+    description: One row per visit claim.
+    columns:
+      - name: visit_id
+        data_tests: [unique, not_null]
+      - name: patient_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_patient'), field: patient_id}}
+      - name: provider_id
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_provider'), field: provider_id}}
+      - name: visit_type
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [Inpatient, Outpatient, Physician/other]}}
+      - name: start_date
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_date'), field: date_day}}
+  - name: fct_diagnoses
+    description: One row per diagnosis recorded on a claim.
+    columns:
+      - name: diagnosis_event_id
+        data_tests: [unique, not_null]
+      - name: patient_id
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_patient'), field: patient_id}}
+      - name: visit_id
+        data_tests:
+          - relationships: {arguments: {to: ref('fct_visits'), field: visit_id}}
+      - name: icd9_code
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_diagnosis'), field: icd9_code}}
+  - name: fct_prescriptions
+    description: One row per pharmacy fill.
+    columns:
+      - name: prescription_id
+        data_tests: [unique, not_null]
+      - name: patient_id
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_patient'), field: patient_id}}
+  - name: fct_admissions
+    description: One row per hospital episode, after merging overlapping inpatient claims.
+    columns:
+      - name: admission_id
+        data_tests: [unique, not_null]
+      - name: patient_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_patient'), field: patient_id}}
+unit_tests:
+  - name: readmission_window
+    description: Day 30 counts, day 31 does not, and a last admission is never a readmission.
+    model: fct_admissions
+    given:
+      - input: ref('int_hospital_episodes')
+        rows:
+          - {episode_id: 1, patient_id: 1, admit_date: 2009-01-01, discharge_date: 2009-01-05, claim_count: 1}
+          - {episode_id: 2, patient_id: 1, admit_date: 2009-02-04, discharge_date: 2009-02-05, claim_count: 1}
+          - {episode_id: 3, patient_id: 1, admit_date: 2009-03-08, discharge_date: 2009-03-09, claim_count: 1}
+          - {episode_id: 4, patient_id: 2, admit_date: 2010-12-10, discharge_date: 2010-12-12, claim_count: 1}
+    expect:
+      rows:
+        - {admission_id: 1, is_readmitted_30d: true, has_full_followup: true}
+        - {admission_id: 2, is_readmitted_30d: false, has_full_followup: true}
+        - {admission_id: 3, is_readmitted_30d: false, has_full_followup: true}
+        - {admission_id: 4, is_readmitted_30d: false, has_full_followup: false}
+  - name: overlapping_claims_merge
+    description: Contained, overlapping and same-day claims merge; a next-day claim does not.
+    model: int_hospital_episodes
+    given:
+      - input: ref('stg_visits')
+        rows:
+          - {visit_id: 1, patient_id: 1, visit_type: Inpatient, start_date: 2009-01-01, end_date: 2009-01-20}
+          - {visit_id: 2, patient_id: 1, visit_type: Inpatient, start_date: 2009-01-03, end_date: 2009-01-05}
+          - {visit_id: 3, patient_id: 1, visit_type: Inpatient, start_date: 2009-01-20, end_date: 2009-01-22}
+          - {visit_id: 4, patient_id: 1, visit_type: Inpatient, start_date: 2009-01-23, end_date: 2009-01-24}
+          - {visit_id: 5, patient_id: 1, visit_type: Outpatient, start_date: 2009-01-24, end_date: 2009-01-26}
+    expect:
+      rows:
+        - {episode_id: 1, admit_date: 2009-01-01, discharge_date: 2009-01-22, claim_count: 3}
+        - {episode_id: 4, admit_date: 2009-01-23, discharge_date: 2009-01-24, claim_count: 1}

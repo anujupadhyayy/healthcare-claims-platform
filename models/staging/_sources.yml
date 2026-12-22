@@ -1,0 +1,15 @@
+version: 2
+sources:
+  - name: lake
+    description: CMS DE-SynPUF synthetic Medicare claims (OMOP format), stored as Parquet.
+    config:
+      external_location: "data/lake/{name}.parquet"
+    tables:
+      - name: person
+      - name: death
+      - name: location
+      - name: provider
+      - name: observation_period
+      - name: visit_occurrence
+      - name: condition_occurrence
+      - name: drug_exposure

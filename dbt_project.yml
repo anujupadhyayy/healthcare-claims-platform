@@ -1,0 +1,16 @@
+name: healthcare_claims
+version: "1.0.0"
+profile: healthcare_claims
+model-paths: ["models"]
+test-paths: ["tests"]
+models:
+  healthcare_claims:
+    staging:
+      +materialized: view
+      +schema: staging
+    intermediate:
+      +materialized: table
+      +schema: intermediate
+    marts:
+      +materialized: table
+      +schema: marts
