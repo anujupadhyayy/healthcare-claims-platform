@@ -4,7 +4,7 @@ A tested data pipeline that turns 4.8 million synthetic Medicare visits into a s
 
 **Built by** Anuj Upadhyay, with the help of Claude, an AI coding assistant.
 
-**Status:** Stage 1 (pipeline and star schema) is complete. See the [roadmap](#roadmap) for what's planned.
+**Status:** Stage 1 (pipeline and star schema) is complete. Stage 2 has started with a first [AI assistant](#ask-a-question-in-english); its accuracy is not measured yet. See the [roadmap](#roadmap) for what's planned.
 
 ## The problem
 
@@ -86,6 +86,19 @@ from ordered
 
 The full model is in [int_hospital_episodes.sql](models/intermediate/int_hospital_episodes.sql).
 
+## Ask a question in English
+
+[`ai/ask.py`](ai/ask.py) sends your question, with the table and column names, to a Gemini model. The model writes the SQL and DuckDB runs it on your machine. No rows are sent.
+
+```bash
+export GEMINI_API_KEY="your-key"   # free key from Google AI Studio
+.venv/bin/python ai/ask.py "What is the 30-day readmission rate for each age band?"
+```
+
+**Guardrails:** the database is opened read-only, only a single `SELECT` runs, file and network access are switched off, and queries stop after 30 seconds. [Tests](tests_ai/test_ask.py) cover these checks.
+
+**Accuracy:** [`ai/evaluate.py`](ai/evaluate.py) compares the model's results with checked queries for [10 questions](ai/questions.json). It has not been run against the model yet, so no score is reported. A model can write a query that runs but is wrong, so read the SQL it prints.
+
 ## Data quality
 
 `dbt build` runs 33 data tests and 2 unit tests covering keys, relationships, allowed values, claim reconciliation and readmission rules.
@@ -99,6 +112,7 @@ The full model is in [int_hospital_episodes.sql](models/intermediate/int_hospita
 - **Data modelling:** star schema, facts and dimensions, table grain
 - **Data engineering:** Python ingestion, Parquet, DuckDB, layered dbt models
 - **Data quality:** automated data tests, unit tests, reconciliation
+- **Generative AI:** text-to-SQL with guardrails and a test set
 
 ## Roadmap
 
@@ -110,7 +124,7 @@ These stages are planned and not built yet:
 - [ ] One table rebuilt in PySpark
 - [ ] Part of the pipeline on AWS (S3, Athena)
 - [ ] Readmission prediction model
-- [ ] AI assistant that answers questions by writing SQL, scored on a test set
+- [ ] Measure the AI assistant's accuracy, then improve it with a larger test set
 
 ## Data
 
@@ -133,4 +147,5 @@ python3 -m venv .venv
 .venv/bin/python ingestion/download.py     # about 535 MB
 .venv/bin/python ingestion/to_parquet.py
 DBT_PROFILES_DIR=. .venv/bin/dbt build
+.venv/bin/python -m unittest discover -s tests_ai   # AI assistant safety checks
 ```

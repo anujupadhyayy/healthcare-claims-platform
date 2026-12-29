@@ -1,0 +1,12 @@
+[
+ {"question": "How many patients are there?", "sql": "select count(*) from dim_patient"},
+ {"question": "How many female patients are there?", "sql": "select count(*) from dim_patient where gender = 'Female'"},
+ {"question": "How many patients are in each age band?", "sql": "select age_band, count(*) from dim_patient group by 1"},
+ {"question": "How many visits are there of each visit type?", "sql": "select visit_type, count(*) from fct_visits group by 1"},
+ {"question": "How many hospital stays are there?", "sql": "select count(*) from fct_admissions"},
+ {"question": "What is the average length of a hospital stay in days?", "sql": "select avg(length_of_stay_days) from fct_admissions"},
+ {"question": "What is the 30-day readmission rate as a percentage?", "sql": "select avg(is_readmitted_30d::int) * 100 from fct_admissions where has_full_followup"},
+ {"question": "What is the 30-day readmission rate as a percentage for each age band?", "sql": "select age_band, avg(is_readmitted_30d::int) * 100 from fct_admissions join dim_patient using (patient_id) where has_full_followup group by 1"},
+ {"question": "How many patients have never had a visit?", "sql": "select count(*) from dim_patient p where not exists (select 1 from fct_visits v where v.patient_id = p.patient_id)"},
+ {"question": "How many hospital stays were there in each year of admission?", "sql": "select year(admit_date), count(*) from fct_admissions group by 1"}
+]
