@@ -2,7 +2,7 @@
 
 A tested data pipeline that turns 4.8 million synthetic Medicare visits into a star schema for studying hospital use and 30-day readmissions. It runs on a laptop at no cost.
 
-**Built by** Anuj Upadhyay, with the help of Claude, an AI coding assistant.
+**Built by** Anuj Upadhyay.
 
 **Status:** Stage 1 (pipeline and star schema) is complete. Stage 2 has started with a first [AI assistant](#ask-a-question-in-english); its accuracy is not measured yet. See the [roadmap](#roadmap) for what's planned.
 
